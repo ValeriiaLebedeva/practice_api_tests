@@ -54,6 +54,8 @@ public class TransferWithFraudCheckTest extends BaseTest {
     private static final double REVIEW_RISK_SCORE = 0.6;
     private static final double VERIFICATION_RISK_SCORE = 0.7;
     private static final double FLAG_RISK_SCORE = 0.5;
+    // оценка риска, которую бэкенд сам ставит при сбое фрод-сервиса
+    private static final double FALLBACK_RISK_SCORE = 0.5;
     private static final int SERVER_ERROR_STATUS = 500;
     private static final int LONG_DELAY_MS = 70_000;
 
@@ -80,17 +82,8 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void approvedTransferIsProcessedImmediatelyTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        TransferMoneyResponseFraudModel expected = TransferMoneyResponseFraudModel.builder()
-                .status(TransferStatus.APPROVED.name())
-                .message(TransferStatus.APPROVED.getMessage())
-                .amount(transfer)
-                .senderAccountId(senderAccount().getId())
-                .receiverAccountId(receiverAccount.getId())
-                .fraudRiskScore(LOW_RISK_SCORE)
-                .fraudReason(FraudReason.LOW_RISK.getText())
-                .requiresManualReview(false)
-                .requiresVerification(false)
-                .build();
+        TransferMoneyResponseFraudModel expected = expectedResponse(
+                TransferStatus.APPROVED, LOW_RISK_SCORE, FraudReason.LOW_RISK, false, false);
         ModelAssertions.assertThatModels(expected, response).match(softly);
 
         assertBalances(round2(deposit - transfer), transfer);
@@ -107,8 +100,9 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void blockedTransferIsRejectedTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFraudResponse(response, TransferStatus.BLOCKED);
-        assertMockedFraudResult(response, HIGH_RISK_SCORE, FraudReason.HIGH_RISK);
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.BLOCKED, HIGH_RISK_SCORE, FraudReason.HIGH_RISK, false, false),
+                response).match(softly);
         assertBalancesUnchanged();
     }
 
@@ -121,8 +115,9 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void reviewRequiredDecisionSendsTransferToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFraudResponse(response, TransferStatus.MANUAL_REVIEW_REQUIRED);
-        assertMockedFraudResult(response, REVIEW_RISK_SCORE, FraudReason.MANUAL_REVIEW);
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.MANUAL_REVIEW_REQUIRED, REVIEW_RISK_SCORE, FraudReason.MANUAL_REVIEW, false, false),
+                response).match(softly);
         assertBalancesUnchanged();
     }
 
@@ -135,9 +130,9 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void manualReviewFlagSendsTransferToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFraudResponse(response, TransferStatus.MANUAL_REVIEW_REQUIRED);
-        softly.assertThat(response.isRequiresManualReview()).as("requiresManualReview").isTrue();
-        assertMockedFraudResult(response, FLAG_RISK_SCORE, FraudReason.MANUAL_REVIEW_FLAG);
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.MANUAL_REVIEW_REQUIRED, FLAG_RISK_SCORE, FraudReason.MANUAL_REVIEW_FLAG, true, false),
+                response).match(softly);
         assertBalancesUnchanged();
     }
 
@@ -150,22 +145,10 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void verificationRequiredDecisionAsksForVerificationTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFraudResponse(response, TransferStatus.VERIFICATION_REQUIRED);
-        assertMockedFraudResult(response, VERIFICATION_RISK_SCORE, FraudReason.VERIFICATION);
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.VERIFICATION_REQUIRED, VERIFICATION_RISK_SCORE, FraudReason.VERIFICATION, false, false),
+                response).match(softly);
         assertBalancesUnchanged();
-    }
-
-    // решение APPROVED, но фрод-сервис попросил верификацию флагом: флаг доходит до ответа
-    @UserSession(users = 2, auth = false)
-    @WithAccount
-    @FraudCheckMock(decision = Decision.APPROVED, riskScore = FLAG_RISK_SCORE, reason = FraudReason.VERIFICATION_FLAG,
-            additionalVerificationRequired = true)
-    @Test
-    public void verificationFlagIsReturnedInResponseTest() {
-        TransferMoneyResponseFraudModel response = transferAndParse();
-
-        softly.assertThat(response.isRequiresVerification()).as("requiresVerification").isTrue();
-        assertMockedFraudResult(response, FLAG_RISK_SCORE, FraudReason.VERIFICATION_FLAG);
     }
 
     // Дефект: при additionalVerificationRequired=true бэкенд возвращает APPROVED и проводит перевод,
@@ -180,7 +163,9 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void verificationFlagDoesNotProcessTransferTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFraudResponse(response, TransferStatus.VERIFICATION_REQUIRED);
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.VERIFICATION_REQUIRED, FLAG_RISK_SCORE, FraudReason.VERIFICATION_FLAG, false, true),
+                response).match(softly);
         assertBalancesUnchanged();
     }
 
@@ -195,7 +180,14 @@ public class TransferWithFraudCheckTest extends BaseTest {
     @FraudCheckMock(delayMs = LONG_DELAY_MS)
     @Test
     public void fraudServiceTimeoutFallsBackToManualReviewTest() {
-        assertFallbackToManualReview(transferAndParse());
+        TransferMoneyResponseFraudModel response = transferAndParse();
+
+        // причина при таймауте неизвестна (бэкенд до сих пор не отдаёт такой ответ), поэтому берём её из ответа
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.MANUAL_REVIEW_REQUIRED, FALLBACK_RISK_SCORE,
+                        response.getFraudReason(), true, false),
+                response).match(softly);
+        assertBalancesUnchanged();
     }
 
     // сервис обрывает соединение
@@ -206,9 +198,11 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void fraudServiceConnectionErrorFallsBackToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFallbackToManualReview(response);
-        softly.assertThat(response.getFraudReason()).as("fraudReason")
-                .isEqualTo(FraudFallbackReason.SERVICE_UNAVAILABLE.getText());
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.MANUAL_REVIEW_REQUIRED, FALLBACK_RISK_SCORE,
+                        FraudFallbackReason.SERVICE_UNAVAILABLE.getText(), true, false),
+                response).match(softly);
+        assertBalancesUnchanged();
     }
 
     // сервис отвечает не 200
@@ -219,11 +213,16 @@ public class TransferWithFraudCheckTest extends BaseTest {
     public void fraudServiceNon200FallsBackToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
-        assertFallbackToManualReview(response);
         // бэкенд добавляет к причине тело ответа сервиса, поэтому проверяем только начало
         softly.assertThat(response.getFraudReason()).as("fraudReason")
                 .startsWith(FraudFallbackReason.UNEXPECTED_ERROR.getText())
                 .contains(String.valueOf(SERVER_ERROR_STATUS));
+        // остальные поля сравниваем моделью; причину берём из самого ответа, она уже проверена выше
+        ModelAssertions.assertThatModels(
+                expectedResponse(TransferStatus.MANUAL_REVIEW_REQUIRED, FALLBACK_RISK_SCORE,
+                        response.getFraudReason(), true, false),
+                response).match(softly);
+        assertBalancesUnchanged();
     }
 
     // ---------- данные теста ----------
@@ -248,41 +247,37 @@ public class TransferWithFraudCheckTest extends BaseTest {
 
     // ---------- действие ----------
 
-    private Response transfer() {
-        return UserSteps.transferWithFraudCheck(
-                sender(), senderAccount().getId(), receiverAccount.getId(), transfer);
-    }
-
     // выполняет перевод, проверяет код 200 и разбирает тело ответа
     private TransferMoneyResponseFraudModel transferAndParse() {
-        Response response = transfer();
+        Response response = UserSteps.transferWithFraudCheck(
+                sender(), senderAccount().getId(), receiverAccount.getId(), transfer);
         softly.assertThat(response.statusCode()).as("HTTP-статус перевода").isEqualTo(200);
         return response.as(TransferMoneyResponseFraudModel.class);
     }
 
     // ---------- проверки ----------
 
-    // общие поля ответа: статус и участники перевода
-    private void assertFraudResponse(TransferMoneyResponseFraudModel response, TransferStatus status) {
-        softly.assertThat(response.getStatus()).as("status").isEqualTo(status.name());
-        softly.assertThat(response.getMessage()).as("message").isEqualTo(status.getMessage());
-        softly.assertThat(response.getSenderAccountId()).as("senderAccountId").isEqualTo(senderAccount().getId());
-        softly.assertThat(response.getReceiverAccountId()).as("receiverAccountId").isEqualTo(receiverAccount.getId());
-        softly.assertThat(response.getAmount()).as("amount").isEqualTo(transfer);
+    // ожидаемый ответ: статус, текст и флаги задаёт сценарий, суммы и счета берутся из теста
+    private TransferMoneyResponseFraudModel expectedResponse(TransferStatus status, double riskScore,
+                                                             FraudReason reason, boolean requiresManualReview,
+                                                             boolean requiresVerification) {
+        return expectedResponse(status, riskScore, reason.getText(), requiresManualReview, requiresVerification);
     }
 
-    // riskScore и reason бэкенд берёт из ответа фрод-сервиса, то есть из мока
-    private void assertMockedFraudResult(TransferMoneyResponseFraudModel response, double riskScore, FraudReason reason) {
-        softly.assertThat(response.getFraudRiskScore()).as("fraudRiskScore").isEqualTo(riskScore);
-        softly.assertThat(response.getFraudReason()).as("fraudReason").isEqualTo(reason.getText());
-    }
-
-    // при недоступном фрод-сервисе перевод уходит на ручную проверку и не проводится
-    // причина зависит от типа сбоя, поэтому её проверяет вызывающий тест
-    private void assertFallbackToManualReview(TransferMoneyResponseFraudModel response) {
-        assertFraudResponse(response, TransferStatus.MANUAL_REVIEW_REQUIRED);
-        softly.assertThat(response.isRequiresManualReview()).as("requiresManualReview").isTrue();
-        assertBalancesUnchanged();
+    private TransferMoneyResponseFraudModel expectedResponse(TransferStatus status, double riskScore,
+                                                             String reasonText, boolean requiresManualReview,
+                                                             boolean requiresVerification) {
+        return TransferMoneyResponseFraudModel.builder()
+                .status(status.name())
+                .message(status.getMessage())
+                .amount(transfer)
+                .senderAccountId(senderAccount().getId())
+                .receiverAccountId(receiverAccount.getId())
+                .fraudRiskScore(riskScore)
+                .fraudReason(reasonText)
+                .requiresManualReview(requiresManualReview)
+                .requiresVerification(requiresVerification)
+                .build();
     }
 
     private void assertBalancesUnchanged() {
