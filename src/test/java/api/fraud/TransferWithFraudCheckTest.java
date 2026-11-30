@@ -23,7 +23,6 @@ import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -49,15 +48,22 @@ public class TransferWithFraudCheckTest extends BaseTest {
     private static final double MAX_DEPOSIT = 5000.0;
     private static final double MIN_TRANSFER = 0.01;
 
-    private FraudCheckMock mock;
+    // значения, которые вернёт мок фрод-сервиса: используются и в @FraudCheckMock, и в проверках ответа
+    private static final double LOW_RISK_SCORE = 0.2;
+    private static final double HIGH_RISK_SCORE = 0.95;
+    private static final double REVIEW_RISK_SCORE = 0.6;
+    private static final double VERIFICATION_RISK_SCORE = 0.7;
+    private static final double FLAG_RISK_SCORE = 0.5;
+    private static final int SERVER_ERROR_STATUS = 500;
+    private static final int LONG_DELAY_MS = 70_000;
+
     private CreateAccountResponseModel receiverAccount;
     private double deposit;
     private double transfer;
 
     // суммы случайные, но всегда в допустимых границах; сумма перевода меньше депозита
     @BeforeEach
-    public void prepareAmountsAndReceiver(TestInfo testInfo) {
-        mock = testInfo.getTestMethod().orElseThrow().getAnnotation(FraudCheckMock.class);
+    public void prepareAmountsAndReceiver() {
         deposit = randomBetween(MIN_DEPOSIT, MAX_DEPOSIT);
         transfer = randomBetween(MIN_TRANSFER, deposit - MIN_TRANSFER);
 
@@ -69,7 +75,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
 
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.APPROVED, riskScore = 0.2, reason = FraudReason.LOW_RISK)
+    @FraudCheckMock(decision = Decision.APPROVED, riskScore = LOW_RISK_SCORE, reason = FraudReason.LOW_RISK)
     @Test
     public void approvedTransferIsProcessedImmediatelyTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
@@ -80,8 +86,8 @@ public class TransferWithFraudCheckTest extends BaseTest {
                 .amount(transfer)
                 .senderAccountId(senderAccount().getId())
                 .receiverAccountId(receiverAccount.getId())
-                .fraudRiskScore(mock.riskScore())
-                .fraudReason(mock.reason().getText())
+                .fraudRiskScore(LOW_RISK_SCORE)
+                .fraudReason(FraudReason.LOW_RISK.getText())
                 .requiresManualReview(false)
                 .requiresVerification(false)
                 .build();
@@ -96,13 +102,13 @@ public class TransferWithFraudCheckTest extends BaseTest {
     // со статусом BLOCKED; деньги не двигаются.
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.BLOCKED, riskScore = 0.95, reason = FraudReason.HIGH_RISK)
+    @FraudCheckMock(decision = Decision.BLOCKED, riskScore = HIGH_RISK_SCORE, reason = FraudReason.HIGH_RISK)
     @Test
     public void blockedTransferIsRejectedTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
         assertFraudResponse(response, TransferStatus.BLOCKED);
-        assertMockedFraudResult(response);
+        assertMockedFraudResult(response, HIGH_RISK_SCORE, FraudReason.HIGH_RISK);
         assertBalancesUnchanged();
     }
 
@@ -110,20 +116,20 @@ public class TransferWithFraudCheckTest extends BaseTest {
 
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.REVIEW_REQUIRED, riskScore = 0.6, reason = FraudReason.MANUAL_REVIEW)
+    @FraudCheckMock(decision = Decision.REVIEW_REQUIRED, riskScore = REVIEW_RISK_SCORE, reason = FraudReason.MANUAL_REVIEW)
     @Test
     public void reviewRequiredDecisionSendsTransferToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
         assertFraudResponse(response, TransferStatus.MANUAL_REVIEW_REQUIRED);
-        assertMockedFraudResult(response);
+        assertMockedFraudResult(response, REVIEW_RISK_SCORE, FraudReason.MANUAL_REVIEW);
         assertBalancesUnchanged();
     }
 
     // решение APPROVED, но фрод-сервис попросил ручную проверку флагом
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.APPROVED, riskScore = 0.5, reason = FraudReason.MANUAL_REVIEW_FLAG,
+    @FraudCheckMock(decision = Decision.APPROVED, riskScore = FLAG_RISK_SCORE, reason = FraudReason.MANUAL_REVIEW_FLAG,
             requiresManualReview = true)
     @Test
     public void manualReviewFlagSendsTransferToManualReviewTest() {
@@ -131,7 +137,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
 
         assertFraudResponse(response, TransferStatus.MANUAL_REVIEW_REQUIRED);
         softly.assertThat(response.isRequiresManualReview()).as("requiresManualReview").isTrue();
-        assertMockedFraudResult(response);
+        assertMockedFraudResult(response, FLAG_RISK_SCORE, FraudReason.MANUAL_REVIEW_FLAG);
         assertBalancesUnchanged();
     }
 
@@ -139,27 +145,27 @@ public class TransferWithFraudCheckTest extends BaseTest {
 
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.VERIFICATION_REQUIRED, riskScore = 0.7, reason = FraudReason.VERIFICATION)
+    @FraudCheckMock(decision = Decision.VERIFICATION_REQUIRED, riskScore = VERIFICATION_RISK_SCORE, reason = FraudReason.VERIFICATION)
     @Test
     public void verificationRequiredDecisionAsksForVerificationTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
         assertFraudResponse(response, TransferStatus.VERIFICATION_REQUIRED);
-        assertMockedFraudResult(response);
+        assertMockedFraudResult(response, VERIFICATION_RISK_SCORE, FraudReason.VERIFICATION);
         assertBalancesUnchanged();
     }
 
     // решение APPROVED, но фрод-сервис попросил верификацию флагом: флаг доходит до ответа
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.APPROVED, riskScore = 0.5, reason = FraudReason.VERIFICATION_FLAG,
+    @FraudCheckMock(decision = Decision.APPROVED, riskScore = FLAG_RISK_SCORE, reason = FraudReason.VERIFICATION_FLAG,
             additionalVerificationRequired = true)
     @Test
     public void verificationFlagIsReturnedInResponseTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
 
         softly.assertThat(response.isRequiresVerification()).as("requiresVerification").isTrue();
-        assertMockedFraudResult(response);
+        assertMockedFraudResult(response, FLAG_RISK_SCORE, FraudReason.VERIFICATION_FLAG);
     }
 
     // Дефект: при additionalVerificationRequired=true бэкенд возвращает APPROVED и проводит перевод,
@@ -168,7 +174,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
             + "а перевод проведён со статусом APPROVED")
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(decision = Decision.APPROVED, riskScore = 0.5, reason = FraudReason.VERIFICATION_FLAG,
+    @FraudCheckMock(decision = Decision.APPROVED, riskScore = FLAG_RISK_SCORE, reason = FraudReason.VERIFICATION_FLAG,
             additionalVerificationRequired = true)
     @Test
     public void verificationFlagDoesNotProcessTransferTest() {
@@ -186,7 +192,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
     @Timeout(180)
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(delayMs = 70_000)
+    @FraudCheckMock(delayMs = LONG_DELAY_MS)
     @Test
     public void fraudServiceTimeoutFallsBackToManualReviewTest() {
         assertFallbackToManualReview(transferAndParse());
@@ -208,7 +214,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
     // сервис отвечает не 200
     @UserSession(users = 2, auth = false)
     @WithAccount
-    @FraudCheckMock(httpStatus = 500)
+    @FraudCheckMock(httpStatus = SERVER_ERROR_STATUS)
     @Test
     public void fraudServiceNon200FallsBackToManualReviewTest() {
         TransferMoneyResponseFraudModel response = transferAndParse();
@@ -217,7 +223,7 @@ public class TransferWithFraudCheckTest extends BaseTest {
         // бэкенд добавляет к причине тело ответа сервиса, поэтому проверяем только начало
         softly.assertThat(response.getFraudReason()).as("fraudReason")
                 .startsWith(FraudFallbackReason.UNEXPECTED_ERROR.getText())
-                .contains(String.valueOf(mock.httpStatus()));
+                .contains(String.valueOf(SERVER_ERROR_STATUS));
     }
 
     // ---------- данные теста ----------
@@ -266,10 +272,9 @@ public class TransferWithFraudCheckTest extends BaseTest {
     }
 
     // riskScore и reason бэкенд берёт из ответа фрод-сервиса, то есть из мока
-    // ожидаемые значения читаются из @FraudCheckMock самого теста, чтобы не дублировать их
-    private void assertMockedFraudResult(TransferMoneyResponseFraudModel response) {
-        softly.assertThat(response.getFraudRiskScore()).as("fraudRiskScore").isEqualTo(mock.riskScore());
-        softly.assertThat(response.getFraudReason()).as("fraudReason").isEqualTo(mock.reason().getText());
+    private void assertMockedFraudResult(TransferMoneyResponseFraudModel response, double riskScore, FraudReason reason) {
+        softly.assertThat(response.getFraudRiskScore()).as("fraudRiskScore").isEqualTo(riskScore);
+        softly.assertThat(response.getFraudReason()).as("fraudReason").isEqualTo(reason.getText());
     }
 
     // при недоступном фрод-сервисе перевод уходит на ручную проверку и не проводится
