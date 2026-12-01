@@ -6,17 +6,26 @@ import api.skelethon.Endpoint;
 import api.skelethon.requesters.*;
 import api.specs.RequestSpecs;
 import api.specs.ResponseSpecs;
+import common.helpers.BackendVersion;
+import io.restassured.builder.ResponseSpecBuilder;
+import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
+import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
 
 import java.util.List;
 
 public class UserSteps {
 
+    // спецификация запроса от имени пользователя: одна точка вместо повторения во всех методах
+    private static RequestSpecification userSpec(CreateUserRequestModel user) {
+        return RequestSpecs.authAsUser(user.getUsername(), user.getPassword());
+    }
+
     // создание аккаунта
     public static CreateAccountResponseModel createAccount(CreateUserRequestModel userRequestModel) {
         return new ValidatedCrudRequester<CreateAccountResponseModel>(
-                RequestSpecs.authAsUser(userRequestModel.getUsername(), userRequestModel.getPassword()),
+                userSpec(userRequestModel),
                 Endpoint.ACCOUNTS,
                 ResponseSpecs.entityWasCreated())
                 .post(null);
@@ -25,7 +34,7 @@ public class UserSteps {
     // получение списка аккаунтов
     public static List<Account> getAccountsList(CreateUserRequestModel userRequestModel) {
         return new ValidatedGetListRequester<Account>(
-                RequestSpecs.authAsUser(userRequestModel.getUsername(), userRequestModel.getPassword()),
+                userSpec(userRequestModel),
                 Endpoint.CUSTOMER_ACCOUNTS,
                 ResponseSpecs.requestReturnsOK())
                 .getAll();
@@ -50,19 +59,33 @@ public class UserSteps {
 
 
     // успешный депозит
+    // запрос собирается снаружи, чтобы тест мог сравнить его с ответом через ModelAssertions
+    public static DepositMoneyResponseModel deposit(CreateUserRequestModel user, DepositMoneyRequestModel request) {
+        return postDeposit(user, request);
+    }
+
+    // успешный депозит, когда нужен только результат
+    // в образах с проверкой на фрод поля запроса называются иначе (accountId, amount), поэтому формат выбирает версия бэкенда
     public static DepositMoneyResponseModel deposit(CreateUserRequestModel user, long accountId, double amount) {
+        BaseModel request = BackendVersion.isFraudCheckImage()
+                ? DepositMoneyRequestFraudModel.builder().accountId(accountId).amount(amount).build()
+                : depositRequest(accountId, amount);
+        return postDeposit(user, request);
+    }
+
+    private static DepositMoneyResponseModel postDeposit(CreateUserRequestModel user, BaseModel request) {
         return new ValidatedCrudRequester<DepositMoneyResponseModel>(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.ACCOUNTS_DEPOSIT,
                 ResponseSpecs.requestReturnsOK())
-                .post(depositRequest(accountId, amount));
+                .post(request);
     }
 
     // неуспешный депозит
     public static ValidatableResponse depositExpecting(CreateUserRequestModel user, long accountId, double amount,
                                                        ResponseSpecification expected) {
         return new CrudRequester(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.ACCOUNTS_DEPOSIT,
                 expected)
                 .post(depositRequest(accountId, amount));
@@ -77,7 +100,7 @@ public class UserSteps {
     // запрос собирается снаружи, чтобы тест мог сравнить его с ответом через ModelAssertions
     public static TransferMoneyResponseModel transfer(CreateUserRequestModel user, TransferMoneyRequestModel request) {
         return new ValidatedCrudRequester<TransferMoneyResponseModel>(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.ACCOUNTS_TRANSFER,
                 ResponseSpecs.requestReturnsOK())
                 .post(request);
@@ -87,17 +110,36 @@ public class UserSteps {
     public static ValidatableResponse transferExpecting(CreateUserRequestModel user, TransferMoneyRequestModel request,
                                                         ResponseSpecification expected) {
         return new CrudRequester(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.ACCOUNTS_TRANSFER,
                 expected)
                 .post(request);
+    }
+
+    // трансфер с проверкой на фрод; код ответа не проверяется: при блокировке или ошибке сервиса он может быть не 200
+    public static Response transferWithFraudCheck(CreateUserRequestModel user, long senderAccountId,
+                                                  long receiverAccountId, double amount) {
+        TransferMoneyRequestFraudModel request = TransferMoneyRequestFraudModel.builder()
+                .senderAccountId(senderAccountId)
+                .receiverAccountId(receiverAccountId)
+                .amount(amount)
+                .description("Test transfer with fraud check")
+                .build();
+
+        return new CrudRequester(
+                userSpec(user),
+                Endpoint.TRANSFER_WITH_FRAUD_CHECK,
+                new ResponseSpecBuilder().build())
+                .post(request)
+                .extract()
+                .response();
     }
 
 
     // получение профиля
     public static Customer getProfile(CreateUserRequestModel user) {
         return new ValidatedGetRequester<Customer>(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.GET_CUSTOMER_PROFILE,
                 ResponseSpecs.requestReturnsOK())
                 .get();
@@ -107,7 +149,7 @@ public class UserSteps {
     public static UpdateCustomerProfileResponseModel updateProfile(CreateUserRequestModel user,
                                                                    UpdateCustomerProfileRequestModel request) {
         return new ValidatedPutRequester<UpdateCustomerProfileResponseModel>(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.UPDATE_CUSTOMER_PROFILE,
                 ResponseSpecs.requestReturnsOK())
                 .put(request);
@@ -118,7 +160,7 @@ public class UserSteps {
                                                              UpdateCustomerProfileRequestModel request,
                                                              ResponseSpecification expected) {
         return new PutRequester(
-                RequestSpecs.authAsUser(user.getUsername(), user.getPassword()),
+                userSpec(user),
                 Endpoint.UPDATE_CUSTOMER_PROFILE,
                 expected)
                 .put(request);
