@@ -29,6 +29,10 @@ services:
 
   selenoid:
     image: aerokube/selenoid:latest
+    environment:
+      # Selenoid по умолчанию говорит с Docker как клиент API 1.24, а новый Docker его не принимает
+      # (client version 1.24 is too old, минимум 1.40), поэтому задаём версию API явно
+      - DOCKER_API_VERSION=1.44
     ports:
       - "4444:4444"
     volumes:
