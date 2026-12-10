@@ -57,7 +57,7 @@ run_tests() {
     -e SERVER=http://backend:4111 \
     -e UIBASEURL=http://nginx \
     -e UIREMOTE=http://selenoid:4444/wd/hub \
-    "$IMAGE_NAME"
+    "$IMAGEd_NAME"
 }
 
 run_tests api
