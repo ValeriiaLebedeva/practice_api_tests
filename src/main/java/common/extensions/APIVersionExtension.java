@@ -1,7 +1,7 @@
 package common.extensions;
 
-import api.configs.Config;
 import common.annotations.APIVersion;
+import common.helpers.BackendVersion;
 import org.junit.jupiter.api.extension.ConditionEvaluationResult;
 import org.junit.jupiter.api.extension.ExecutionCondition;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -19,7 +19,7 @@ public class APIVersionExtension implements ExecutionCondition {
     @Override
     public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
         return AnnotationSupport.findAnnotation(context.getElement(), APIVersion.class)
-                .map(version -> check(version.value(), currentVersion()))
+                .map(version -> check(version.value(), BackendVersion.current()))
                 .orElse(ConditionEvaluationResult.enabled("@APIVersion не задан"));
     }
 
@@ -29,10 +29,5 @@ public class APIVersionExtension implements ExecutionCondition {
                 ? ConditionEvaluationResult.enabled("Версия бэкенда " + current + " подходит")
                 : ConditionEvaluationResult.disabled("Тест для версий " + Arrays.toString(supported)
                 + ", текущая: " + current);
-    }
-
-    private static String currentVersion() {
-        String fromSystem = System.getProperty("backendVersion");
-        return fromSystem != null && !fromSystem.isBlank() ? fromSystem : Config.getProperty("backendVersion");
     }
 }

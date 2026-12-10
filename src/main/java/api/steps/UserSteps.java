@@ -6,6 +6,9 @@ import api.skelethon.Endpoint;
 import api.skelethon.requesters.*;
 import api.specs.RequestSpecs;
 import api.specs.ResponseSpecs;
+import common.helpers.BackendVersion;
+import io.restassured.builder.ResponseSpecBuilder;
+import io.restassured.response.Response;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
@@ -58,16 +61,24 @@ public class UserSteps {
     // успешный депозит
     // запрос собирается снаружи, чтобы тест мог сравнить его с ответом через ModelAssertions
     public static DepositMoneyResponseModel deposit(CreateUserRequestModel user, DepositMoneyRequestModel request) {
+        return postDeposit(user, request);
+    }
+
+    // успешный депозит, когда нужен только результат
+    // в образах с проверкой на фрод поля запроса называются иначе (accountId, amount), поэтому формат выбирает версия бэкенда
+    public static DepositMoneyResponseModel deposit(CreateUserRequestModel user, long accountId, double amount) {
+        BaseModel request = BackendVersion.isFraudCheckImage()
+                ? DepositMoneyRequestFraudModel.builder().accountId(accountId).amount(amount).build()
+                : depositRequest(accountId, amount);
+        return postDeposit(user, request);
+    }
+
+    private static DepositMoneyResponseModel postDeposit(CreateUserRequestModel user, BaseModel request) {
         return new ValidatedCrudRequester<DepositMoneyResponseModel>(
                 userSpec(user),
                 Endpoint.ACCOUNTS_DEPOSIT,
                 ResponseSpecs.requestReturnsOK())
                 .post(request);
-    }
-
-    // успешный депозит, когда нужен только результат
-    public static DepositMoneyResponseModel deposit(CreateUserRequestModel user, long accountId, double amount) {
-        return deposit(user, depositRequest(accountId, amount));
     }
 
     // неуспешный депозит
@@ -103,6 +114,25 @@ public class UserSteps {
                 Endpoint.ACCOUNTS_TRANSFER,
                 expected)
                 .post(request);
+    }
+
+    // трансфер с проверкой на фрод; код ответа не проверяется: при блокировке или ошибке сервиса он может быть не 200
+    public static Response transferWithFraudCheck(CreateUserRequestModel user, long senderAccountId,
+                                                  long receiverAccountId, double amount) {
+        TransferMoneyRequestFraudModel request = TransferMoneyRequestFraudModel.builder()
+                .senderAccountId(senderAccountId)
+                .receiverAccountId(receiverAccountId)
+                .amount(amount)
+                .description("Test transfer with fraud check")
+                .build();
+
+        return new CrudRequester(
+                userSpec(user),
+                Endpoint.TRANSFER_WITH_FRAUD_CHECK,
+                new ResponseSpecBuilder().build())
+                .post(request)
+                .extract()
+                .response();
     }
 
 
