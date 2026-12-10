@@ -17,3 +17,20 @@ jobs:
           distribution: corretto
           java-version: '21'
           cache: maven
+
+      - name: Set up services
+        run: |
+          cd infra/docker_compose
+          bash restart_docker.sh
+
+      - name: Wait for backend
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://localhost:4111; then
+              echo "backend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "backend not ready"
+          exit 1
