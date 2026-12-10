@@ -3,6 +3,8 @@ package ui.pages;
 import com.codeborne.selenide.ElementsCollection;
 import com.codeborne.selenide.Selectors;
 import com.codeborne.selenide.SelenideElement;
+import com.codeborne.selenide.ex.ElementNotFound;
+import org.openqa.selenium.StaleElementReferenceException;
 import common.utils.RetryUtils;
 import lombok.Getter;
 import ui.elements.UserBage;
@@ -35,7 +37,14 @@ public class AdminPanel extends BasePage<AdminPanel> {
 
     public UserBage findUserByUsername(String username) {
         return RetryUtils.retry(
-                () -> getAllUsers().stream().filter(it -> it.getUsername().equals(username)).findAny().orElse(null),
+                () -> {
+                    try {
+                        return getAllUsers().stream().filter(it -> it.getUsername().equals(username)).findAny().orElse(null);
+                    } catch (StaleElementReferenceException | ElementNotFound e) {
+                        // список перерисовался во время чтения - пробуем ещё раз
+                        return null;
+                    }
+                },
                 result -> result != null,
                 10,
                 300
