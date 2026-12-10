@@ -78,6 +78,5 @@ public class ChangeUserNameTest extends BaseTest {
         // проверка через БД: профиль из API совпадает с записью в таблице customers
         UserDao userDao = DataBaseSteps.getUserByUsername(userRequestModel.getUsername());
         DaoAndModelAssertions.assertThat(customer, userDao).match();
-
     }
 }
