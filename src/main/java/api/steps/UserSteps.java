@@ -91,6 +91,29 @@ public class UserSteps {
                 .post(depositRequest(accountId, amount));
     }
 
+    // депозит в формате preprod_version (accountId, amount): успешный
+    public static DepositMoneyResponsePreprodModel depositPreprod(CreateUserRequestModel user, long accountId,
+                                                                  double amount) {
+        // ValidatedCrudRequester берёт класс ответа из Endpoint (там старая модель), поэтому разбираем ответ сами
+        return new CrudRequester(
+                userSpec(user),
+                Endpoint.ACCOUNTS_DEPOSIT,
+                ResponseSpecs.requestReturnsOK())
+                .post(DepositMoneyRequestFraudModel.builder().accountId(accountId).amount(amount).build())
+                .extract()
+                .as(DepositMoneyResponsePreprodModel.class);
+    }
+
+    // депозит в формате preprod_version: ожидаем отказ с нужным кодом
+    public static ValidatableResponse depositPreprodExpecting(CreateUserRequestModel user, long accountId,
+                                                              double amount, int expectedStatus) {
+        return new CrudRequester(
+                userSpec(user),
+                Endpoint.ACCOUNTS_DEPOSIT,
+                new ResponseSpecBuilder().expectStatusCode(expectedStatus).build())
+                .post(DepositMoneyRequestFraudModel.builder().accountId(accountId).amount(amount).build());
+    }
+
     // создание модели депозита
     private static DepositMoneyRequestModel depositRequest(long accountId, double amount) {
         return DepositMoneyRequestModel.builder().id(accountId).balance(amount).build();
