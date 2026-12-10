@@ -20,7 +20,8 @@ public enum BankAlert {
     TRANSFER_FILL_ALL_FIELDS("❌ Please fill all fields and confirm."),
     TRANSFER_NO_USER_FOUND("❌ No user found with this account number."),
     TRANSFER_NAME_MISMATCH("❌ The recipient name does not match the registered name."),
-    TRANSFER_INSUFFICIENT_FUNDS("❌ Error: Invalid transfer: insufficient funds or invalid accounts"),
+    // фронт preprod показывает сообщение бэка как есть, без префикса "❌ Error: "; старый фронт его добавлял, contains подходит для обоих
+    TRANSFER_INSUFFICIENT_FUNDS("Invalid transfer: insufficient funds or invalid accounts"),
 
     // имя профиля
     NAME_UPDATED_SUCCESSFULLY("✅ Name updated successfully!"),

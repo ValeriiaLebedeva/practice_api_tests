@@ -1,0 +1,81 @@
+name: Run UI tests
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  MAVEN_ARGS: "-B -Dmaven.wagon.http.retryHandler.count=5"
+  # образы стенда: сервер и фронт версии preprod
+  BACKEND_TAG: preprod_version
+  FRONTEND_TAG: preprod_version
+
+jobs:
+  run-ui-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: corretto
+          java-version: '21'
+          cache: maven
+
+      - name: Set up services
+        run: |
+          cd infra/docker_compose
+          bash restart_docker.sh
+
+      - name: Wait for backend
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://localhost:4111; then
+              echo "backend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "backend not ready"
+          exit 1
+
+      - name: Wait for Selenoid and frontend
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:4444/status > /dev/null && curl -sf -o /dev/null http://localhost:80; then
+              echo "selenoid and frontend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "selenoid or frontend not ready"
+          exit 1
+
+      - name: Run UI tests
+        env:
+          # браузер запускается в контейнере Selenoid внутри сети nbank-network, поэтому фронт для него доступен по имени nginx
+          UIBASEURL: http://nginx
+          UIREMOTE: http://localhost:4444/wd/hub
+          SERVER: http://localhost:4111
+        run: |
+          chmod +x mvnw
+          ./mvnw clean test -P ui -DbackendVersion=preprod_version
+
+      - name: Show compose logs on failure
+        if: failure()
+        run: |
+          cd infra/docker_compose
+          docker compose ps
+          docker compose logs --tail=100
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-reports
+          path: |
+            target/surefire-reports
+            build/reports
+          if-no-files-found: ignore
