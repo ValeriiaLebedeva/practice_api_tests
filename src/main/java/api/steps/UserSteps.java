@@ -178,6 +178,19 @@ public class UserSteps {
                 .put(request);
     }
 
+    // успешное изменение профиля в формате preprod_version (плоский ответ без customer и message)
+    public static UpdateCustomerProfileResponsePreprodModel updateProfilePreprod(
+            CreateUserRequestModel user, UpdateCustomerProfileRequestModel request) {
+        // ValidatedPutRequester берёт класс ответа из Endpoint (старая модель), поэтому разбираем ответ сами
+        return new PutRequester(
+                userSpec(user),
+                Endpoint.UPDATE_CUSTOMER_PROFILE,
+                ResponseSpecs.requestReturnsOK())
+                .put(request)
+                .extract()
+                .as(UpdateCustomerProfileResponsePreprodModel.class);
+    }
+
     // неуспешное изменение профиля
     public static ValidatableResponse updateProfileExpecting(CreateUserRequestModel user,
                                                              UpdateCustomerProfileRequestModel request,
