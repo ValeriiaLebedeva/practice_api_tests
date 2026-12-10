@@ -34,3 +34,6 @@ jobs:
           done
           echo "backend not ready"
           exit 1
+
+      - name: Run API tests
+        run: mvn clean test -P api
