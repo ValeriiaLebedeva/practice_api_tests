@@ -1,17 +1,17 @@
 package api.iteration2;
 
 import api.iteration1.BaseTest;
-import common.annotations.APIVersion;
 import api.models.*;
 import api.models.assertions.ModelAssertions;
+import api.specs.ResponseSpecs;
+import api.steps.AdminSteps;
+import api.steps.UserSteps;
+import common.annotations.APIVersion;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import api.steps.AdminSteps;
-import api.steps.UserSteps;
-import api.specs.ResponseSpecs;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -20,11 +20,11 @@ import java.util.stream.Stream;
 @APIVersion("with_validation_fix")
 public class TransferMoneyWithValidationFixTest extends BaseTest {
 
-    private final static String SUCCESSFUL_MESSAGE = "Transfer successful";
-    private final static String BAD_REQUEST_MESSAGE_INVALID_TRANSFER = "Invalid transfer: insufficient funds or invalid accounts";
-    private final static String BAD_REQUEST_MESSAGE_MIN_VALUE = "Transfer amount must be at least 0.01";
-    private final static String BAD_REQUEST_MESSAGE_MAX_VALUE = "Transfer amount cannot exceed 10000";
-    private final static String UNAUTHENTIC_ERROR_MESSAGE = "Unauthorized access to account";
+    private static final String SUCCESSFUL_MESSAGE = "Transfer successful";
+    private static final String BAD_REQUEST_MESSAGE_INVALID_TRANSFER = "Invalid transfer: insufficient funds or invalid accounts";
+    private static final String BAD_REQUEST_MESSAGE_MIN_VALUE = "Transfer amount must be at least 0.01";
+    private static final String BAD_REQUEST_MESSAGE_MAX_VALUE = "Transfer amount cannot exceed 10000";
+    private static final String UNAUTHENTIC_ERROR_MESSAGE = "Unauthorized access to account";
 
 
     public static Stream<Arguments> transferAmountValidData() {

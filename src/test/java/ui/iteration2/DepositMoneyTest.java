@@ -4,6 +4,7 @@ import api.models.Account;
 import api.models.CreateAccountResponseModel;
 import api.models.CreateUserRequestModel;
 import api.models.TransactionType;
+import api.steps.DataBaseSteps;
 import api.steps.UserSteps;
 import common.annotations.WithAccount;
 import common.storage.SessionStorage;
@@ -56,10 +57,11 @@ public class DepositMoneyTest extends BaseUITest {
         Account acc2 = UserSteps.getAccountById(accounts, account2.getId());
 
         softly.assertThat(acc1.getBalance()).isEqualTo(expectedBalance);
-        softly.assertThat(acc1.getTransactions().stream()
+        // транзакции берём из БД: в preprod_version API их в списке аккаунтов не отдаёт
+        softly.assertThat(DataBaseSteps.getTransactionsByAccountId(account1.getId()).stream()
                 .filter(t -> t.getType() == TransactionType.DEPOSIT).count()).isEqualTo(2L);
         softly.assertThat(acc2.getBalance()).isEqualTo(0.0);
-        softly.assertThat(acc2.getTransactions()).isEmpty();
+        softly.assertThat(DataBaseSteps.getTransactionsByAccountId(account2.getId())).isEmpty();
 
         // проверка UI: страница депозита после повторного открытия показывает новый баланс
         new DepositPage().open()
