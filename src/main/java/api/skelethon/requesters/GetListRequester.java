@@ -1,5 +1,6 @@
 package api.skelethon.requesters;
 
+import common.helpers.StepLogger;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
@@ -17,11 +18,13 @@ public class GetListRequester extends HttpRequester implements GetListEndpointIn
 
     @Override
     public ValidatableResponse getAll() {
-        return given()
+        return StepLogger.log("GET request to " + endpoint.getUrl(), () -> {
+            return given()
                 .spec(requestSpecification)
                 .get(endpoint.getUrl())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
+        });
     }
 }

@@ -42,3 +42,11 @@ build/
 run-results/
 ### Секреты (токены, пароли) ###
 .env
+
+### Allure ###
+allure-results/
+allure-report/
+test-output/
+
+.allure/
+.allure-history/

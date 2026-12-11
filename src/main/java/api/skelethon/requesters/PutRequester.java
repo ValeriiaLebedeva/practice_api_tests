@@ -1,5 +1,6 @@
 package api.skelethon.requesters;
 
+import common.helpers.StepLogger;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
@@ -18,12 +19,14 @@ public class PutRequester extends HttpRequester implements PutEndpointInterface 
     @Override
     public ValidatableResponse put(BaseModel model) {
         var body = model == null ? "" : model;
-        return given()
+        return StepLogger.log("PUT request to " + endpoint.getUrl(), () -> {
+            return given()
                 .spec(requestSpecification)
                 .body(body)
                 .put(endpoint.getUrl())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
+        });
     }
 }
