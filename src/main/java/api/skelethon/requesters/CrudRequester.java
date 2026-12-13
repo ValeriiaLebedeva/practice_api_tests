@@ -23,7 +23,7 @@ public class CrudRequester extends HttpRequester implements CrudEndpointInterfac
             return given()
                 .spec(requestSpecification)
                 .body(body)
-                .post(endpoint.getUrl())
+                .post(path())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
@@ -45,7 +45,7 @@ public class CrudRequester extends HttpRequester implements CrudEndpointInterfac
         return StepLogger.log("DELETE request to " + endpoint.getUrl(), () -> {
             return given()
                 .spec(requestSpecification)
-                .delete(endpoint.getUrl(), id)
+                .delete(path(), id)
                 .then()
                 .assertThat()
                 .spec(responseSpecification);

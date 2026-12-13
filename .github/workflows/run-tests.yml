@@ -12,7 +12,10 @@ env:
 
 jobs:
   run-tests:
+    name: Set up services and run API and UI tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,7 +44,71 @@ jobs:
           echo "backend not ready"
           exit 1
 
-      - name: Run API tests
+      - name: Wait for Selenoid and frontend
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:4444/status > /dev/null && curl -sf -o /dev/null http://localhost:80; then
+              echo "selenoid and frontend ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "selenoid or frontend not ready"
+          exit 1
+
+      - name: Run API and UI tests
+        env:
+          # браузер запускается в контейнере Selenoid внутри сети nbank-network, поэтому фронт для него доступен по имени nginx
+          UIBASEURL: http://nginx
+          UIREMOTE: http://localhost:4444/wd/hub
+          SERVER: http://localhost:4111
         run: |
           chmod +x mvnw
-          ./mvnw clean test -P api -DbackendVersion=preprod_version
+          ./mvnw clean test -DbackendVersion=preprod_version
+
+      - name: Download Swagger coverage tool
+        if: always()
+        run: |
+          curl -fsSL -o swagger-coverage.zip https://github.com/viclovsky/swagger-coverage/releases/download/1.5.0/swagger-coverage-1.5.0.zip
+          unzip -q swagger-coverage.zip -d swagger-coverage-tool
+          chmod +x "$(find swagger-coverage-tool -path '*/bin/swagger-coverage-commandline' | head -n 1)"
+
+      - name: Run Swagger coverage
+        if: always()
+        run: |
+          "$(find swagger-coverage-tool -path '*/bin/swagger-coverage-commandline' | head -n 1)" \
+            -s http://localhost:4111/v3/api-docs \
+            -i target/swagger-coverage-output
+
+      - name: Load test report history
+        uses: actions/checkout@v4
+        if: always()
+        with:
+          ref: gh-pages
+          path: gh-pages
+
+      - name: Build test report
+        uses: simple-elf/allure-report-action@v1.7
+        if: always()
+        with:
+          gh_pages: gh-pages
+          allure_results: target/allure-results
+          allure_history: allure-history
+          keep_reports: 20
+
+      - name: Add Swagger coverage report
+        if: always()
+        run: sudo cp swagger-coverage-report.html allure-history/${{ github.run_number }}
+
+      - name: Publish test report
+        uses: peaceiris/actions-gh-pages@v3
+        if: always()
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: allure-history
+          keep_files: true
+
+      - name: Clean up services
+        if: always()
+        run: cd infra/docker_compose && docker compose down

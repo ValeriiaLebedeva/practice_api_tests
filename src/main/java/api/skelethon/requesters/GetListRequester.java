@@ -21,7 +21,7 @@ public class GetListRequester extends HttpRequester implements GetListEndpointIn
         return StepLogger.log("GET request to " + endpoint.getUrl(), () -> {
             return given()
                 .spec(requestSpecification)
-                .get(endpoint.getUrl())
+                .get(path())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);

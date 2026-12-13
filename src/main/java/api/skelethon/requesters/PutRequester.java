@@ -23,7 +23,7 @@ public class PutRequester extends HttpRequester implements PutEndpointInterface 
             return given()
                 .spec(requestSpecification)
                 .body(body)
-                .put(endpoint.getUrl())
+                .put(path())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);

@@ -20,7 +20,7 @@ public class GetRequester extends HttpRequester implements GetEndpointInterface 
         return StepLogger.log("GET request to " + endpoint.getUrl(), () -> {
             return given()
                 .spec(requestSpecification)
-                .get(endpoint.getUrl())
+                .get(path())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
