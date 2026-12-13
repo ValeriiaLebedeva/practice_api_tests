@@ -52,9 +52,6 @@ test-output/
 .allure-history/
 
 ### Swagger Coverage ###
-.swagger-coverage-commandline/
-swagger-coverage-tool/
-swagger-coverage.zip
 swagger-coverage-report.html
 swagger-coverage-results.json
 allure-history/

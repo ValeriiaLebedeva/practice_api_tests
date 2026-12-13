@@ -66,19 +66,11 @@ jobs:
           chmod +x mvnw
           ./mvnw clean test -DbackendVersion=preprod_version
 
-      - name: Download Swagger coverage tool
-        if: always()
-        run: |
-          curl -fsSL -o swagger-coverage.zip https://github.com/viclovsky/swagger-coverage/releases/download/1.5.0/swagger-coverage-1.5.0.zip
-          unzip -q swagger-coverage.zip -d swagger-coverage-tool
-          chmod +x "$(find swagger-coverage-tool -path '*/bin/swagger-coverage-commandline' | head -n 1)"
-
       - name: Run Swagger coverage
         if: always()
         run: |
-          "$(find swagger-coverage-tool -path '*/bin/swagger-coverage-commandline' | head -n 1)" \
-            -s http://localhost:4111/v3/api-docs \
-            -i target/swagger-coverage-output
+          chmod +x .swagger-coverage-commandline/bin/swagger-coverage-commandline
+          .swagger-coverage-commandline/bin/swagger-coverage-commandline -s http://localhost:4111/v3/api-docs -i target/swagger-coverage-output
 
       - name: Load test report history
         uses: actions/checkout@v4
@@ -87,18 +79,26 @@ jobs:
           ref: gh-pages
           path: gh-pages
 
-      - name: Build test report
-        uses: simple-elf/allure-report-action@v1.7
+      - name: Build Allure report with history
         if: always()
-        with:
-          gh_pages: gh-pages
-          allure_results: target/allure-results
-          allure_history: allure-history
-          keep_reports: 20
+        run: |
+          # история прошлых прогонов (папка last-history в ветке gh-pages) нужна Allure до генерации отчёта
+          mkdir -p target/allure-results/history
+          if [ -d gh-pages/last-history ]; then
+            cp -R gh-pages/last-history/. target/allure-results/history/
+          fi
+          ./mvnw allure:report
+          mkdir -p allure-history/${{ github.run_number }}
+          cp -R target/site/allure-maven-plugin/. allure-history/${{ github.run_number }}/
+          # история этого прогона для следующего
+          rm -rf allure-history/last-history
+          cp -R target/site/allure-maven-plugin/history allure-history/last-history
+          # корень Pages ведёт на последний отчёт
+          echo '<meta http-equiv="refresh" content="0; url=${{ github.run_number }}/index.html">' > allure-history/index.html
 
       - name: Add Swagger coverage report
         if: always()
-        run: sudo cp swagger-coverage-report.html allure-history/${{ github.run_number }}
+        run: cp swagger-coverage-report.html allure-history/${{ github.run_number }}/
 
       - name: Publish test report
         uses: peaceiris/actions-gh-pages@v3
