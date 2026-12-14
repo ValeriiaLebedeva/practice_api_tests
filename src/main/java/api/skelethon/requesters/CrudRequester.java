@@ -1,5 +1,6 @@
 package api.skelethon.requesters;
 
+import common.helpers.StepLogger;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
 import io.restassured.specification.ResponseSpecification;
@@ -18,13 +19,15 @@ public class CrudRequester extends HttpRequester implements CrudEndpointInterfac
     @Override
     public ValidatableResponse post(BaseModel model) {
         var body = model == null ? "" : model;
-        return  given()
+        return StepLogger.log("POST request to " + endpoint.getUrl(), () -> {
+            return given()
                 .spec(requestSpecification)
                 .body(body)
-                .post(endpoint.getUrl())
+                .post(path())
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
+        });
     }
 
     @Override
@@ -39,11 +42,13 @@ public class CrudRequester extends HttpRequester implements CrudEndpointInterfac
 
     @Override
     public ValidatableResponse delete(long id) {
-        return given()
+        return StepLogger.log("DELETE request to " + endpoint.getUrl(), () -> {
+            return given()
                 .spec(requestSpecification)
-                .delete(endpoint.getUrl(), id)
+                .delete(path(), id)
                 .then()
                 .assertThat()
                 .spec(responseSpecification);
+        });
     }
 }

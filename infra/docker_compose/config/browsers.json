@@ -1,0 +1,36 @@
+{
+  "chrome": {
+    "default": "latest",
+    "versions": {
+      "latest": {
+        "image": "selenium/standalone-chromium:latest",
+        "port": "4444",
+        "path": "/",
+        "env": ["SE_VNC_PASSWORD=selenoid", "SE_SCREEN_WIDTH=1920", "SE_SCREEN_HEIGHT=1080"],
+        "shmSize": 2147483648,
+        "tmpfs": { "/tmp": "size=512m" }
+      },
+      "130.0": {
+        "image": "selenium/standalone-chromium:130.0",
+        "port": "4444",
+        "path": "/",
+        "env": ["SE_VNC_PASSWORD=selenoid", "SE_SCREEN_WIDTH=1920", "SE_SCREEN_HEIGHT=1080"],
+        "shmSize": 2147483648,
+        "tmpfs": { "/tmp": "size=512m" }
+      }
+    }
+  },
+  "firefox": {
+    "default": "latest",
+    "versions": {
+      "latest": {
+        "image": "selenium/standalone-firefox:latest",
+        "port": "4444",
+        "path": "/",
+        "env": ["SE_VNC_PASSWORD=selenoid", "SE_SCREEN_WIDTH=1920", "SE_SCREEN_HEIGHT=1080"],
+        "shmSize": 2147483648,
+        "tmpfs": { "/tmp": "size=512m" }
+      }
+    }
+  }
+}

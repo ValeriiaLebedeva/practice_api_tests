@@ -4,6 +4,7 @@ import api.iteration1.BaseTest;
 import api.models.Account;
 import api.models.CreateAccountResponseModel;
 import api.models.CreateUserRequestModel;
+import api.steps.DataBaseSteps;
 import api.steps.UserSteps;
 import com.codeborne.selenide.Selenide;
 import common.extensions.*;
@@ -33,7 +34,8 @@ public abstract class BaseUITest extends BaseTest {
                                           double expectedBalance, int expectedTransactions) {
         Account acc = UserSteps.getAccountById(UserSteps.getAccountsList(user), account.getId());
         softly.assertThat(acc.getBalance()).isEqualTo(expectedBalance);
-        softly.assertThat(acc.getTransactions().size()).isEqualTo(expectedTransactions);
+        // в preprod_version список аккаунтов приходит без транзакций, поэтому считаем их в БД
+        softly.assertThat(DataBaseSteps.getTransactionsByAccountId(account.getId())).hasSize(expectedTransactions);
     }
 }
 

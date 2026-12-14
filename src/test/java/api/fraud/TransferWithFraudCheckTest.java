@@ -38,7 +38,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
  * Поведение сверено с реальными ответами образов with_fraud_check и with_fraud_check_with_transfer_fix.
  * Если тест описывает ожидаемое по заданию поведение, которое бэкенд не выполняет, его помечают @Disabled с описанием бага.
  */
-@APIVersion({BackendVersion.WITH_FRAUD_CHECK, BackendVersion.WITH_FRAUD_CHECK_WITH_TRANSFER_FIX})
+@APIVersion({BackendVersion.WITH_FRAUD_CHECK, BackendVersion.WITH_FRAUD_CHECK_WITH_TRANSFER_FIX, BackendVersion.PREPROD})
 @ExtendWith({UserSessionExtension.class, WithAccountExtension.class, FraudCheckWireMockExtension.class})
 @ResourceLock("fraud-check-wiremock")
 public class TransferWithFraudCheckTest extends BaseTest {

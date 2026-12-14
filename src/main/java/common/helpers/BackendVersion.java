@@ -10,6 +10,7 @@ import api.configs.Config;
 public final class BackendVersion {
     public static final String WITH_FRAUD_CHECK = "with_fraud_check";
     public static final String WITH_FRAUD_CHECK_WITH_TRANSFER_FIX = "with_fraud_check_with_transfer_fix";
+    public static final String PREPROD = "preprod_version";
 
     private BackendVersion() {
     }
@@ -23,8 +24,8 @@ public final class BackendVersion {
         return version.equals(current());
     }
 
-    // образы с проверкой на фрод (исходный и исправленный): у них общий формат запросов
+    // образы с проверкой на фрод (исходный, исправленный) и preprod_version: у них общий формат запросов
     public static boolean isFraudCheckImage() {
-        return is(WITH_FRAUD_CHECK) || is(WITH_FRAUD_CHECK_WITH_TRANSFER_FIX);
+        return is(WITH_FRAUD_CHECK) || is(WITH_FRAUD_CHECK_WITH_TRANSFER_FIX) || is(PREPROD);
     }
 }

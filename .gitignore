@@ -42,3 +42,17 @@ build/
 run-results/
 ### Секреты (токены, пароли) ###
 .env
+
+### Allure ###
+allure-results/
+allure-report/
+test-output/
+
+.allure/
+.allure-history/
+
+### Swagger Coverage ###
+swagger-coverage-report.html
+swagger-coverage-results.json
+allure-history/
+gh-pages/

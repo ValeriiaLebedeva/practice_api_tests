@@ -1,10 +1,12 @@
 package ui.iteration2;
 
 import api.generators.RandomData;
+import api.dao.TransactionDao;
 import api.models.Account;
 import api.models.CreateAccountResponseModel;
 import api.models.CreateUserRequestModel;
 import api.models.TransactionType;
+import api.steps.DataBaseSteps;
 import api.steps.UserSteps;
 import common.annotations.UserSession;
 import common.annotations.WithAccount;
@@ -17,6 +19,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import ui.iteration1.BaseUITest;
 import ui.pages.BankAlert;
 import ui.pages.TransferPage;
+import java.util.List;
 
 
 // Пользователь 1 (он же авторизован) и его аккаунты создаются аннотациями.
@@ -217,13 +220,23 @@ public class TransferMoneyTest extends BaseUITest {
         Account receiverAcc = UserSteps.getAccountById(UserSteps.getAccountsList(receiverUser), receiver.getId());
 
         softly.assertThat(senderAcc.getBalance()).isEqualTo(DEPOSIT - AMOUNT);
-        softly.assertThat(senderAcc.getTransactions().size()).isEqualTo(2);
-        softly.assertThat(UserSteps.getTransactionByType(senderAcc, TransactionType.TRANSFER_OUT)
-                .getRelatedAccountId()).isEqualTo(receiver.getId());
+        // транзакции берём из БД: в preprod_version API их в списке аккаунтов не отдаёт
+        List<TransactionDao> senderTx = DataBaseSteps.getTransactionsByAccountId(sender.getId());
+        softly.assertThat(senderTx).hasSize(2);
+        softly.assertThat(relatedAccountId(senderTx, TransactionType.TRANSFER_OUT)).isEqualTo(receiver.getId());
 
         softly.assertThat(receiverAcc.getBalance()).isEqualTo(AMOUNT);
-        softly.assertThat(receiverAcc.getTransactions().size()).isEqualTo(1);
-        softly.assertThat(UserSteps.getTransactionByType(receiverAcc, TransactionType.TRANSFER_IN)
-                .getRelatedAccountId()).isEqualTo(sender.getId());
+        List<TransactionDao> receiverTx = DataBaseSteps.getTransactionsByAccountId(receiver.getId());
+        softly.assertThat(receiverTx).hasSize(1);
+        softly.assertThat(relatedAccountId(receiverTx, TransactionType.TRANSFER_IN)).isEqualTo(sender.getId());
+    }
+
+    // связанный счёт транзакции нужного типа; null, если такой транзакции нет (тогда проверка выше упадёт)
+    private static Long relatedAccountId(List<TransactionDao> transactions, TransactionType type) {
+        return transactions.stream()
+                .filter(t -> t.getType() == type)
+                .map(TransactionDao::getRelatedAccountId)
+                .findFirst()
+                .orElse(null);
     }
 }
