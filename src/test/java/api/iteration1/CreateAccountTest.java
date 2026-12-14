@@ -26,5 +26,6 @@ public class CreateAccountTest extends BaseTest {
 
         AccountDao accountDao = DataBaseSteps.getAccountByAccountNumber(createAccountResponse.getAccountNumber());
         DaoAndModelAssertions.assertThat(createAccountResponse, accountDao).match();
+
     }
 }
