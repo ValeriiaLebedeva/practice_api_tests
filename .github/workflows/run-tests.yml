@@ -109,6 +109,14 @@ jobs:
           publish_dir: allure-history
           keep_files: true
 
+      - name: Quality gate (API coverage)
+        if: always()
+        env:
+          COVERAGE_THRESHOLD: 50
+        run: |
+          chmod +x check-coverage.sh
+          ./check-coverage.sh "$COVERAGE_THRESHOLD"
+
       - name: Clean up services
         if: always()
         run: cd infra/docker_compose && docker compose down
