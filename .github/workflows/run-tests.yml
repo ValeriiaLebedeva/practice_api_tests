@@ -109,6 +109,24 @@ jobs:
           publish_dir: allure-history
           keep_files: true
 
+      - name: Report links
+        if: always()
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          BASE="https://${OWNER,,}.github.io/${REPO}"
+          {
+            echo "## Test reports (run #${RUN_NUMBER})"
+            echo ""
+            echo "- [Allure report](${BASE}/${RUN_NUMBER}/index.html)"
+            echo "- [Swagger Coverage report](${BASE}/${RUN_NUMBER}/swagger-coverage-report.html)"
+            echo "- [Latest Allure report](${BASE}/)"
+            echo ""
+            echo "_Links become available about a minute after the run, when GitHub Pages finishes deploying._"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Quality gate (API coverage)
         if: always()
         env:
